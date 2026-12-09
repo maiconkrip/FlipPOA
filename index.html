@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="POA Flip" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>POA Flip • Avaliador de Reforma & Viabilidade</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #f1f5f9;
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+      -webkit-tap-highlight-color: transparent;
+    }
+    .safe-top {
+      padding-top: max(16px, env(safe-area-inset-top));
+    }
+    .safe-bottom {
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+    input[type="number"], input[type="text"], select, textarea {
+      font-size: 16px !important;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+  <!-- HEADER FIXO -->
+  <header class="bg-slate-900 text-white safe-top px-4 pb-4 sticky top-0 z-30 shadow-md">
+    <div class="max-w-lg mx-auto flex items-center justify-between">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="bg-emerald-500 text-slate-950 text-xs font-extrabold px-2 py-0.5 rounded">POA • RS</span>
+          <h1 class="text-lg font-bold tracking-tight">POA Flip Avaliador</h1>
+        </div>
+        <p class="text-xs text-slate-400 mt-0.5">Calibrado: usados prontos, vaga & elevador</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="openSavedModal()" class="bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-2 rounded-lg border border-slate-700">
+          Salvos (<span id="savedCount">0</span>)
+        </button>
+        <button onclick="newEvaluation()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg">
+          + Novo
+        </button>
+      </div>
+    </div>
+
+    <!-- ABAS DE NAVEGAÇÃO -->
+    <div class="max-w-lg mx-auto grid grid-cols-3 gap-1.5 mt-3 bg-slate-800 p-1 rounded-xl">
+      <button onclick="switchTab('imovel')" id="tab-imovel" class="tab-btn py-2 text-xs font-bold rounded-lg bg-white text-slate-900 shadow">
+        1. Imóvel & POA
+      </button>
+      <button onclick="switchTab('comodos')" id="tab-comodos" class="tab-btn py-2 text-xs font-bold rounded-lg text-slate-300">
+        2. Cômodos (<span id="roomCountBadge">0</span>)
+      </button>
+      <button onclick="switchTab('viabilidade')" id="tab-viabilidade" class="tab-btn py-2 text-xs font-bold rounded-lg text-slate-300">
+        3. Preço Final
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-lg mx-auto px-4 pt-4 space-y-4">
+
+    <!-- ==================== ABA 1: IMÓVEL & BAIRRO ==================== -->
+    <section id="view-imovel" class="space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Identificação & Características</h2>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Apelido / Endereço</label>
+          <input type="text" id="propTitle" placeholder="Ex: Ap 302 Cidade Baixa" oninput="saveCurrentState()"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Bairro em Porto Alegre (Base usado padrão c/ vaga)</label>
+          <select id="neighborhood" onchange="onNeighborhoodChange()"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white focus:outline-none focus:border-emerald-500">
+          </select>
+          <p id="neighborhoodInfo" class="text-xs text-slate-600 mt-1.5 bg-slate-50 p-2.5 rounded-lg border border-slate-200"></p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Área Privativa (m²)</label>
+            <input type="number" id="areaM2" value="62" min="15" oninput="recalculateAll()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-semibold" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Situação da Garagem</label>
+            <select id="parkingType" onchange="recalculateAll()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white">
+              <option value="0.90">Sem vaga (-10% revenda)</option>
+              <option value="0.96" selected>Vaga rotativa / não escrit. (-4%)</option>
+              <option value="1.00">1 Vaga escriturada (Base)</option>
+              <option value="1.08">2 Vagas escrituradas (+8%)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Elevador (Obra & Revenda)</label>
+            <select id="elevatorType" onchange="recalculateAll()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white">
+              <option value="com_elevador">Com elevador / Térreo</option>
+              <option value="sem_elev_baixo">Sem elevador até 2º andar (+8% obra / -5% venda)</option>
+              <option value="sem_elev_alto" selected>Sem elevador 3º+ andar (+15% obra / -12% venda)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Padrão de Acabamento</label>
+            <select id="finishLevel" onchange="recalculateAll()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white">
+              <option value="0.85">Econômico (Revenda rápida)</option>
+              <option value="1.00" selected>Médio / Moderno (Padrão Flip)</option>
+              <option value="1.30">Alto Padrão (Bairros Nobres)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Reserva Imprevistos</label>
+            <select id="contingencyPct" onchange="recalculateAll()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white">
+              <option value="10">10% (Reforma leve)</option>
+              <option value="15" selected>15% (Padrão recomendado)</option>
+              <option value="20">20% (Imóvel destruído / antigo)</option>
+            </select>
+          </div>
+          <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-2 flex flex-col justify-center">
+            <span class="text-[10px] font-bold uppercase text-emerald-800">Teto Ajustado (Imóvel)</span>
+            <span id="adjustedBenchmarkDisplay" class="text-sm font-black text-emerald-950">R$ 0/m²</span>
+            <span id="adjustedTotalCapDisplay" class="text-[11px] font-semibold text-emerald-700">~R$ 0 pronto</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- INFRAESTRUTURA GERAL DO IMÓVEL -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Infraestrutura Geral</h2>
+          <span id="infraTotalBadge" class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">R$ 0</span>
+        </div>
+        <div id="infraChecklist" class="space-y-2"></div>
+      </div>
+
+      <button onclick="switchTab('comodos')"
+        class="w-full bg-slate-900 text-white font-bold py-3.5 rounded-xl shadow-md active:scale-[0.99] transition">
+        Avançar para Vistoria por Cômodo →
+      </button>
+    </section>
+
+    <!-- ==================== ABA 2: CÔMODOS ==================== -->
+    <section id="view-comodos" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Adicionar Cômodo</h2>
+            <p class="text-xs text-slate-500">Registre como está e o que precisa fazer</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="addRoom('Sala de Estar/Jantar', 16)" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold py-2.5 px-2 rounded-xl border border-slate-200">+ Sala</button>
+          <button onclick="addRoom('Quarto / Suíte', 11)" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold py-2.5 px-2 rounded-xl border border-slate-200">+ Quarto</button>
+          <button onclick="addRoom('Cozinha', 8)" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold py-2.5 px-2 rounded-xl border border-slate-200">+ Cozinha</button>
+          <button onclick="addRoom('Banheiro', 4)" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold py-2.5 px-2 rounded-xl border border-slate-200">+ Banheiro</button>
+          <button onclick="addRoom('Área de Serviço', 4)" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold py-2.5 px-2 rounded-xl border border-slate-200">+ Lavanderia</button>
+          <button onclick="addRoom('Sacada / Circulação', 5)" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold py-2.5 px-2 rounded-xl border border-slate-200">+ Outro</button>
+        </div>
+      </div>
+
+      <div id="roomsContainer" class="space-y-4"></div>
+
+      <button onclick="switchTab('viabilidade')"
+        class="w-full bg-emerald-600 text-white font-bold py-3.5 rounded-xl shadow-md active:scale-[0.99] transition">
+        Ver Preço Final & Comparar Bairro →
+      </button>
+    </section>
+
+    <!-- ==================== ABA 3: VIABILIDADE & COMPARAÇÃO ==================== -->
+    <section id="view-viabilidade" class="hidden space-y-4">
+
+      <!-- PARÂMETROS DO NEGÓCIO -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Conta do Investidor (Flip)</h2>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Preço de Compra (R$)</label>
+            <input type="number" id="purchasePrice" value="165000" step="5000" oninput="recalculateAll()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-bold text-slate-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Margem de Lucro (%)</label>
+            <input type="number" id="targetMarginPct" value="25" min="5" max="100" oninput="recalculateAll()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-bold text-emerald-700" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">ITBI + Escritura POA (%)</label>
+            <input type="number" id="acquisitionTaxPct" value="4.5" step="0.5" oninput="recalculateAll()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Corretagem Venda (%)</label>
+            <input type="number" id="brokerFeePct" value="6" step="0.5" oninput="recalculateAll()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Condomínio + IPTU durante obra (Total R$)</label>
+          <input type="number" id="holdingCosts" value="3500" step="500" oninput="recalculateAll()"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+
+      <!-- SEMÁFORO DE COMPATIBILIDADE COM MERCADO DE POA -->
+      <div id="marketVerdictCard" class="rounded-2xl p-4 shadow-md border-2 space-y-3 transition-all">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span id="verdictBadge" class="inline-block text-xs font-extrabold px-2.5 py-1 rounded-full uppercase"></span>
+            <h3 id="verdictTitle" class="text-base font-extrabold mt-1.5"></h3>
+          </div>
+          <div class="text-right">
+            <span class="text-[11px] uppercase font-bold opacity-75">Seu R$/m² Final</span>
+            <p id="finalPricePerM2" class="text-lg font-black"></p>
+          </div>
+        </div>
+
+        <p id="verdictDescription" class="text-xs leading-relaxed"></p>
+
+        <!-- BARRA VISUAL DE COMPARAÇÃO -->
+        <div class="bg-white/80 rounded-xl p-3 space-y-2 border border-black/5">
+          <div class="flex justify-between text-xs font-semibold">
+            <span>Similares prontos (<span id="compNeighborhoodName"></span>):</span>
+            <span id="marketRangeText" class="font-bold text-slate-900"></span>
+          </div>
+          <div class="w-full bg-slate-200 h-3 rounded-full overflow-hidden relative">
+            <div id="marketBarFill" class="h-full transition-all duration-300 rounded-full"></div>
+          </div>
+          <div class="flex justify-between text-[11px] text-slate-500">
+            <span>Abaixo da média</span>
+            <span>Média similares</span>
+            <span>Teto estourado</span>
+          </div>
+        </div>
+
+        <div id="maxOfferBox" class="bg-slate-900 text-white rounded-xl p-3 flex items-center justify-between">
+          <div>
+            <span class="text-[11px] text-slate-400 uppercase font-bold">Oferta Máxima Recomendada (MAO)</span>
+            <p class="text-xs text-slate-300">Para vender na média de similares com sua margem</p>
+          </div>
+          <span id="maxAllowableOffer" class="text-base font-extrabold text-emerald-400"></span>
+        </div>
+      </div>
+
+      <!-- DETALHAMENTO FINANCEIRO -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-2.5">
+        <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Resumo Financeiro Completo</h3>
+
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-600">Valor de Compra</span>
+          <span id="sumPurchase" class="font-semibold"></span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-600">Reforma (Cômodos + Infra)</span>
+          <span id="sumRehabBase" class="font-semibold"></span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-600">Reserva Imprevistos (<span id="sumContPct"></span>%)</span>
+          <span id="sumContingency" class="font-semibold text-amber-700"></span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-600">ITBI + Registro + Manutenção</span>
+          <span id="sumAcquisition" class="font-semibold"></span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-600">Corretagem de Venda (<span id="sumBrokerPct"></span>%)</span>
+          <span id="sumBroker" class="font-semibold"></span>
+        </div>
+
+        <div class="border-t border-slate-200 pt-2 flex justify-between text-sm font-bold">
+          <span>Custo Total Investido</span>
+          <span id="sumTotalCost" class="text-slate-900"></span>
+        </div>
+        <div class="flex justify-between text-sm font-bold text-emerald-700">
+          <span>Lucro Líquido Estimado (<span id="sumMarginPct"></span>%)</span>
+          <span id="sumProfit"></span>
+        </div>
+        <div class="border-t-2 border-slate-900 pt-2.5 flex justify-between items-center">
+          <span class="text-sm font-extrabold uppercase">Preço Final de Venda</span>
+          <span id="sumFinalPrice" class="text-xl font-black text-slate-900"></span>
+        </div>
+      </div>
+
+      <button onclick="saveEvaluationToHistory()"
+        class="w-full bg-slate-900 text-white font-bold py-3.5 rounded-xl shadow-md active:scale-[0.99] transition">
+        💾 Salvar Avaliação no Aparelho
+      </button>
+    </section>
+
+  </main>
+
+  <!-- BARRA INFERIOR FIXA DE RESUMO -->
+  <footer class="fixed bottom-0 inset-x-0 bg-slate-900 text-white border-t border-slate-800 px-4 pt-2.5 safe-bottom z-30">
+    <div class="max-w-lg mx-auto flex items-center justify-between">
+      <div>
+        <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Reforma c/ Reserva</span>
+        <span id="footerRehabTotal" class="text-sm font-extrabold text-amber-400">R$ 0</span>
+      </div>
+      <div class="text-center">
+        <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Preço Final</span>
+        <span id="footerFinalPrice" class="text-sm font-extrabold text-white">R$ 0</span>
+      </div>
+      <div class="text-right">
+        <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Status Bairro</span>
+        <span id="footerStatus" class="text-xs font-extrabold px-2 py-0.5 rounded bg-slate-800">—</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- MODAL DE AVALIAÇÕES SALVAS & BACKUP -->
+  <div id="savedModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl p-4 max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between pb-3 border-b">
+        <h3 class="font-bold text-slate-900">Vistorias Salvas em POA</h3>
+        <button onclick="closeSavedModal()" class="text-slate-500 font-bold px-2 py-1">✕</button>
+      </div>
+      <div id="savedList" class="overflow-y-auto py-3 space-y-2 flex-1"></div>
+      <div class="pt-3 border-t flex gap-2">
+        <button onclick="exportBackupJSON()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold py-2.5 rounded-xl">
+          Copiar Backup JSON
+        </button>
+        <button onclick="importBackupJSON()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold py-2.5 rounded-xl">
+          Restaurar Backup
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== BASE CALIBRADA: USADOS DE 2 DORM PRONTOS EM POA (2026) ====================
+    // Valores base consideram apartamento usado reformado com 1 vaga escriturada e elevador.
+    // Os seletores de Garagem e Elevador ajustam o R$/m² específico da unidade automaticamente.
+    const POA_NEIGHBORHOODS = [
+      { id: 'moinhos', name: "Moinhos de Vento", minM2: 7400, avgM2: 8600, maxM2: 10000, costMult: 1.22, note: "Usados de 2 dorm reformados giram entre R$ 7,4k e R$ 10k/m²." },
+      { id: 'bela_vista', name: "Bela Vista / Mont'Serrat", minM2: 7200, avgM2: 8400, maxM2: 9800, costMult: 1.18, note: "Valoriza marcenaria planejada, porcelanato e vaga escriturada." },
+      { id: 'rio_branco', name: "Rio Branco", minM2: 6000, avgM2: 7000, maxM2: 8200, costMult: 1.08, note: "Boa liquidez para 2 dormitórios modernizados perto do Parcão/IPA." },
+      { id: 'auxiliadora', name: "Auxiliadora / Higienópolis", minM2: 5900, avgM2: 6900, maxM2: 8000, costMult: 1.08, note: "Prédios dos anos 70/80 têm plantas amplas com ótima margem de valorização." },
+      { id: 'petropolis', name: "Petrópolis", minM2: 5600, avgM2: 6500, maxM2: 7600, costMult: 1.05, note: "Ruas residenciais calmas atingem o teto; perto da Protásio fica na base." },
+      { id: 'praia_belas', name: "Praia de Belas", minM2: 5500, avgM2: 6400, maxM2: 7500, costMult: 1.05, note: "Boa procura perto do Shopping e Orla. Conferir histórico de alagamento." },
+      { id: 'bom_fim', name: "Bom Fim", minM2: 5400, avgM2: 6300, maxM2: 7300, costMult: 1.05, note: "Prédios sem elevador sofrem desconto de ~10-12%, mas têm giro rápido quando modernizados." },
+      { id: 'menino_deus', name: "Menino Deus", minM2: 5300, avgM2: 6200, maxM2: 7200, costMult: 1.04, note: "Alta liquidez em 2 dormitórios. Evitar térreos em zonas baixas." },
+      { id: 'cidade_baixa', name: "Cidade Baixa", minM2: 4800, avgM2: 5600, maxM2: 6500, costMult: 1.00, note: "2 dorm sem elevador c/ vaga rotativa fecha na casa de R$ 285k–315k (~R$ 4,7k–5,1k/m²)." },
+      { id: 'independencia', name: "Independência / Floresta", minM2: 4700, avgM2: 5500, maxM2: 6400, costMult: 1.00, note: "Prédios antigos com pé-direito alto; revisar hidráulica galvanizada e quadro elétrico." },
+      { id: 'santana', name: "Santana / Farroupilha", minM2: 4400, avgM2: 5100, maxM2: 5900, costMult: 0.98, note: "Demanda constante (UFRGS/HCPA). Giro rápido para 2 dormitórios econômicos." },
+      { id: 'cristo_redentor', name: "Cristo Redentor / Passo d'Areia", minM2: 4100, avgM2: 4800, maxM2: 5600, costMult: 0.95, note: "Boa liquidez perto do Iguatemi/Wallig com acabamento moderno." },
+      { id: 'centro', name: "Centro Histórico", minM2: 3300, avgM2: 4000, maxM2: 4800, costMult: 0.95, note: "Ticket de revenda limitado. Reforma precisa ser enxuta e cirúrgica." },
+      { id: 'partenon', name: "Partenon / Jardim Botânico", minM2: 3300, avgM2: 4000, maxM2: 4700, costMult: 0.92, note: "Público de financiamento bancário. Reforma econômica para caber na avaliação." },
+      { id: 'zona_norte', name: "Zona Norte (Sarandi / Rubem Berta)", minM2: 2600, avgM2: 3200, maxM2: 3800, costMult: 0.90, note: "Teto rígido de financiamento popular. Margem só fecha comprando muito barato." }
+    ];
+
+    const ELEVATOR_FACTORS = {
+      com_elevador: { workMult: 1.00, marketMult: 1.00 },
+      sem_elev_baixo: { workMult: 1.08, marketMult: 0.95 },
+      sem_elev_alto: { workMult: 1.15, marketMult: 0.88 }
+    };
+
+    // ==================== SERVIÇOS DE INFRAESTRUTURA GERAL ====================
+    const INFRA_TASKS = [
+      { id: 'quadro_eletrico', label: 'Quadro elétrico novo + disjuntores DR/DPS + enfiação geral', cost: 4500 },
+      { id: 'cacambas', label: 'Caçambas de entulho + bota-fora (estimativa 2 a 3 caçambas)', cost: 2400 },
+      { id: 'esquadrias_ext', label: 'Troca/manutenção pesada de esquadrias externas (alumínio/PVC)', cost: 6000 },
+      { id: 'porta_entrada', label: 'Porta de entrada nova + fechadura eletrônica/reforçada', cost: 2100 },
+      { id: 'aquecedor_gas', label: 'Adequação tubulação gás / aquecedor de passagem', cost: 2200 }
+    ];
+
+    // ==================== CATÁLOGO DE SERVIÇOS POR CÔMODO ====================
+    const ROOM_TASKS = [
+      { id: 'demolicao', label: 'Demolição / Remoção de revestimento antigo', unit: 'm2', rate: 70 },
+      { id: 'piso_vinilico', label: 'Piso vinílico ou laminado (c/ rodapé)', unit: 'm2', rate: 155 },
+      { id: 'porcelanato', label: 'Porcelanato piso (material + assentamento)', unit: 'm2', rate: 210 },
+      { id: 'revest_parede', label: 'Revestimento cerâmico/porcelanato parede (áreas molhadas)', unit: 'm2', rate: 245 },
+      { id: 'restauro_parque', label: 'Raspagem e sinteko/bona de parquê existente', unit: 'm2', rate: 90 },
+      { id: 'reboco_massa', label: 'Correção de reboco/umidade + massa corrida', unit: 'm2', rate: 60 },
+      { id: 'pintura', label: 'Pintura completa (paredes e teto)', unit: 'm2', rate: 45 },
+      { id: 'gesso', label: 'Forro de gesso acartonado + iluminação LED', unit: 'm2', rate: 110 },
+      { id: 'eletrica_comodo', label: 'Pontos elétricos, tomadas e interruptores novos', unit: 'fixed', rate: 1050 },
+      { id: 'hidraulica', label: 'Tubulação hidráulica e esgoto novos (PVC)', unit: 'fixed', rate: 2750 },
+      { id: 'impermeabilizacao', label: 'Impermeabilização de piso/box (manta/argamassa polimérica)', unit: 'fixed', rate: 1250 },
+      { id: 'bancada_cuba', label: 'Bancada granito/quartzo + cuba + torneira', unit: 'fixed', rate: 3200 },
+      { id: 'loucas_box', label: 'Vaso acoplado + gabinete + box vidro + chuveiro', unit: 'fixed', rate: 3000 },
+      { id: 'porta_interna', label: 'Troca de porta interna completa (folha, marco e ferragem)', unit: 'fixed', rate: 1100 }
+    ];
+
+    const ROOM_CONDITIONS = [
+      { value: 'intacto', label: '🟢 Bom / Cosmético', mult: 1.0 },
+      { value: 'desgastado', label: '🟡 Desgastado', mult: 1.08 },
+      { value: 'destruido', label: '🔴 Destruído (Ideal p/ Flip)', mult: 1.18 }
+    ];
+
+    // ==================== ESTADO DA APLICAÇÃO ====================
+    let state = {
+      id: Date.now(),
+      title: '',
+      neighborhoodId: 'cidade_baixa',
+      areaM2: 62,
+      parkingMult: 0.96,
+      elevatorType: 'sem_elev_alto',
+      finishMult: 1.0,
+      contingencyPct: 15,
+      infraSelected: ['quadro_eletrico', 'cacambas'],
+      rooms: [],
+      purchasePrice: 165000,
+      targetMarginPct: 25,
+      acquisitionTaxPct: 4.5,
+      brokerFeePct: 6.0,
+      holdingCosts: 3500
+    };
+
+    const formatBRL = (val) => val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+
+    // ==================== INICIALIZAÇÃO ====================
+    function init() {
+      const select = document.getElementById('neighborhood');
+      POA_NEIGHBORHOODS.forEach(b => {
+        const opt = document.createElement('option');
+        opt.value = b.id;
+        opt.textContent = `${b.name} (Base ${formatBRL(b.avgM2)}/m²)`;
+        select.appendChild(opt);
+      });
+
+      const savedDraft = localStorage.getItem('poa_flip_current_draft_v3');
+      if (savedDraft) {
+        try {
+          state = { ...state, ...JSON.parse(savedDraft) };
+        } catch (e) {}
+      } else {
+        state.rooms = [
+          createRoomObj('Sala de Estar/Jantar', 16, 'desgastado', ['piso_vinilico', 'reboco_massa', 'pintura', 'eletrica_comodo']),
+          createRoomObj('Cozinha', 8, 'destruido', ['demolicao', 'porcelanato', 'revest_parede', 'hidraulica', 'bancada_cuba', 'pintura', 'eletrica_comodo']),
+          createRoomObj('Banheiro', 4, 'destruido', ['demolicao', 'impermeabilizacao', 'hidraulica', 'porcelanato', 'revest_parede', 'loucas_box', 'eletrica_comodo']),
+          createRoomObj('Quarto 1', 11, 'desgastado', ['piso_vinilico', 'pintura', 'eletrica_comodo']),
+          createRoomObj('Quarto 2', 10, 'desgastado', ['piso_vinilico', 'pintura', 'eletrica_comodo'])
+        ];
+      }
+
+      syncInputsFromState();
+      renderInfraChecklist();
+      renderRooms();
+      recalculateAll();
+      updateSavedCount();
+    }
+
+    function createRoomObj(name, m2, condition = 'destruido', tasks = []) {
+      return {
+        id: 'room_' + Math.random().toString(36).substr(2, 9),
+        name,
+        m2,
+        condition,
+        notes: '',
+        tasks
+      };
+    }
+
+    function syncInputsFromState() {
+      document.getElementById('propTitle').value = state.title || '';
+      document.getElementById('neighborhood').value = state.neighborhoodId;
+      document.getElementById('areaM2').value = state.areaM2;
+      document.getElementById('parkingType').value = state.parkingMult.toFixed(2);
+      document.getElementById('elevatorType').value = state.elevatorType;
+      document.getElementById('finishLevel').value = state.finishMult.toFixed(2);
+      document.getElementById('contingencyPct').value = state.contingencyPct;
+      document.getElementById('purchasePrice').value = state.purchasePrice;
+      document.getElementById('targetMarginPct').value = state.targetMarginPct;
+      document.getElementById('acquisitionTaxPct').value = state.acquisitionTaxPct;
+      document.getElementById('brokerFeePct').value = state.brokerFeePct;
+      document.getElementById('holdingCosts').value = state.holdingCosts;
+      updateNeighborhoodInfo();
+    }
+
+    function onNeighborhoodChange() {
+      state.neighborhoodId = document.getElementById('neighborhood').value;
+      updateNeighborhoodInfo();
+      recalculateAll();
+    }
+
+    function updateNeighborhoodInfo() {
+      const b = POA_NEIGHBORHOODS.find(x => x.id === state.neighborhoodId) || POA_NEIGHBORHOODS[0];
+      document.getElementById('neighborhoodInfo').innerHTML =
+        `<strong>Base bairro (c/ elevador e 1 vaga):</strong> ${formatBRL(b.minM2)} a ${formatBRL(b.maxM2)}/m².<br>${b.note}`;
+    }
+
+    // ==================== INFRAESTRUTURA ====================
+    function renderInfraChecklist() {
+      const container = document.getElementById('infraChecklist');
+      container.innerHTML = '';
+      INFRA_TASKS.forEach(task => {
+        const checked = state.infraSelected.includes(task.id);
+        const div = document.createElement('label');
+        div.className = `flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition ${
+          checked ? 'bg-emerald-50/70 border-emerald-400' : 'bg-slate-50 border-slate-200'
+        }`;
+        div.innerHTML = `
+          <div class="flex items-center gap-2.5 pr-2">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleInfra('${task.id}')"
+              class="w-4 h-4 accent-emerald-600 rounded" />
+            <span class="text-xs font-medium text-slate-800">${task.label}</span>
+          </div>
+          <span class="text-xs font-bold text-slate-700 whitespace-nowrap">${formatBRL(task.cost)}</span>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function toggleInfra(taskId) {
+      if (state.infraSelected.includes(taskId)) {
+        state.infraSelected = state.infraSelected.filter(id => id !== taskId);
+      } else {
+        state.infraSelected.push(taskId);
+      }
+      renderInfraChecklist();
+      recalculateAll();
+    }
+
+    // ==================== CÔMODOS ====================
+    function addRoom(defaultName, defaultM2) {
+      const count = state.rooms.filter(r => r.name.startsWith(defaultName.split(' ')[0])).length + 1;
+      const name = count > 1 ? `${defaultName} ${count}` : defaultName;
+      state.rooms.unshift(createRoomObj(name, defaultM2, 'destruido', ['pintura', 'eletrica_comodo']));
+      renderRooms();
+      recalculateAll();
+    }
+
+    function removeRoom(roomId) {
+      state.rooms = state.rooms.filter(r => r.id !== roomId);
+      renderRooms();
+      recalculateAll();
+    }
+
+    function updateRoomField(roomId, field, value) {
+      const room = state.rooms.find(r => r.id === roomId);
+      if (!room) return;
+      room[field] = field === 'm2' ? (parseFloat(value) || 0) : value;
+      if (field === 'condition' || field === 'm2') {
+        renderRooms();
+      }
+      recalculateAll();
+    }
+
+    function toggleRoomTask(roomId, taskId) {
+      const room = state.rooms.find(r => r.id === roomId);
+      if (!room) return;
+      if (room.tasks.includes(taskId)) {
+        room.tasks = room.tasks.filter(t => t !== taskId);
+      } else {
+        room.tasks.push(taskId);
+      }
+      renderRooms();
+      recalculateAll();
+    }
+
+    function calcRoomCost(room) {
+      const b = POA_NEIGHBORHOODS.find(x => x.id === state.neighborhoodId) || POA_NEIGHBORHOODS[0];
+      const elevObj = ELEVATOR_FACTORS[state.elevatorType] || ELEVATOR_FACTORS.com_elevador;
+      const condObj = ROOM_CONDITIONS.find(c => c.value === room.condition) || ROOM_CONDITIONS[1];
+      const globalMult = b.costMult * elevObj.workMult * state.finishMult * condObj.mult;
+
+      let subtotal = 0;
+      room.tasks.forEach(tId => {
+        const task = ROOM_TASKS.find(t => t.id === tId);
+        if (!task) return;
+        const raw = task.unit === 'm2' ? task.rate * (room.m2 || 0) : task.rate;
+        subtotal += raw * globalMult;
+      });
+      return Math.round(subtotal);
+    }
+
+    function renderRooms() {
+      const container = document.getElementById('roomsContainer');
+      document.getElementById('roomCountBadge').textContent = state.rooms.length;
+      container.innerHTML = '';
+
+      if (state.rooms.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-xs text-slate-500 bg-white rounded-2xl border border-dashed border-slate-300">Nenhum cômodo adicionado. Toque nos botões acima para iniciar a vistoria.</div>`;
+        return;
+      }
+
+      state.rooms.forEach(room => {
+        const roomTotal = calcRoomCost(room);
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3';
+
+        const conditionButtons = ROOM_CONDITIONS.map(c => {
+          const active = room.condition === c.value;
+          return `<button onclick="updateRoomField('${room.id}', 'condition', '${c.value}')"
+            class="py-1.5 px-2 rounded-lg text-[11px] font-bold border transition ${
+              active ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200'
+            }">${c.label}</button>`;
+        }).join('');
+
+        const tasksHtml = ROOM_TASKS.map(task => {
+          const checked = room.tasks.includes(task.id);
+          return `
+            <label class="flex items-center justify-between py-1.5 px-2.5 rounded-lg border text-xs cursor-pointer ${
+              checked ? 'bg-emerald-50/80 border-emerald-400 font-semibold text-slate-900' : 'bg-slate-50/60 border-slate-200 text-slate-600'
+            }">
+              <span class="flex items-center gap-2">
+                <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleRoomTask('${room.id}', '${task.id}')"
+                  class="w-4 h-4 accent-emerald-600 rounded" />
+                ${task.label}
+              </span>
+              <span class="text-[11px] text-slate-500 ml-2 whitespace-nowrap">
+                ${task.unit === 'm2' ? `R$${task.rate}/m²` : formatBRL(task.rate)}
+              </span>
+            </label>
+          `;
+        }).join('');
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <input type="text" value="${room.name}" oninput="updateRoomField('${room.id}', 'name', this.value)"
+              class="font-bold text-slate-900 text-sm bg-transparent border-b border-transparent focus:border-emerald-500 focus:outline-none w-1/2" />
+            <div class="flex items-center gap-2">
+              <div class="flex items-center bg-slate-100 rounded-lg px-2 py-1">
+                <input type="number" value="${room.m2}" min="1" oninput="updateRoomField('${room.id}', 'm2', this.value)"
+                  class="w-10 bg-transparent text-right font-bold text-xs focus:outline-none" />
+                <span class="text-xs text-slate-500 ml-0.5">m²</span>
+              </div>
+              <span class="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">
+                ${formatBRL(roomTotal)}
+              </span>
+              <button onclick="removeRoom('${room.id}')" class="text-slate-400 hover:text-red-500 text-sm font-bold px-1">✕</button>
+            </div>
+          </div>
+
+          <div>
+            <span class="block text-[11px] font-bold text-slate-500 uppercase mb-1.5">Como está o cômodo agora:</span>
+            <div class="grid grid-cols-3 gap-1.5">${conditionButtons}</div>
+          </div>
+
+          <div>
+            <span class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Observações do estado atual (opcional):</span>
+            <input type="text" value="${room.notes || ''}" placeholder="Ex: Parquê solto, infiltração no teto..."
+              oninput="updateRoomField('${room.id}', 'notes', this.value)"
+              class="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <div>
+            <span class="block text-[11px] font-bold text-slate-500 uppercase mb-1.5">O que precisa ser feito:</span>
+            <div class="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">${tasksHtml}</div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    // ==================== CÁLCULO GERAL & COMPATIBILIDADE DE MERCADO ====================
+    function recalculateAll() {
+      state.title = document.getElementById('propTitle').value;
+      state.neighborhoodId = document.getElementById('neighborhood').value;
+      state.areaM2 = parseFloat(document.getElementById('areaM2').value) || 1;
+      state.parkingMult = parseFloat(document.getElementById('parkingType').value) || 1.0;
+      state.elevatorType = document.getElementById('elevatorType').value;
+      state.finishMult = parseFloat(document.getElementById('finishLevel').value) || 1.0;
+      state.contingencyPct = parseFloat(document.getElementById('contingencyPct').value) || 0;
+      state.purchasePrice = parseFloat(document.getElementById('purchasePrice').value) || 0;
+      state.targetMarginPct = parseFloat(document.getElementById('targetMarginPct').value) || 0;
+      state.acquisitionTaxPct = parseFloat(document.getElementById('acquisitionTaxPct').value) || 0;
+      state.brokerFeePct = parseFloat(document.getElementById('brokerFeePct').value) || 0;
+      state.holdingCosts = parseFloat(document.getElementById('holdingCosts').value) || 0;
+
+      const b = POA_NEIGHBORHOODS.find(x => x.id === state.neighborhoodId) || POA_NEIGHBORHOODS[0];
+      const elevObj = ELEVATOR_FACTORS[state.elevatorType] || ELEVATOR_FACTORS.com_elevador;
+
+      // Benchmark ajustado para a tipologia exata (garagem + elevador)
+      const unitMarketMult = state.parkingMult * elevObj.marketMult;
+      const refMinM2 = Math.round(b.minM2 * unitMarketMult);
+      const refAvgM2 = Math.round(b.avgM2 * unitMarketMult);
+      const refMaxM2 = Math.round(b.maxM2 * unitMarketMult);
+
+      document.getElementById('adjustedBenchmarkDisplay').textContent = `${formatBRL(refAvgM2)}/m²`;
+      document.getElementById('adjustedTotalCapDisplay').textContent = `~${formatBRL(refAvgM2 * state.areaM2)} pronto`;
+
+      // 1. Custo de Infraestrutura
+      const infraRaw = state.infraSelected.reduce((acc, id) => {
+        const t = INFRA_TASKS.find(x => x.id === id);
+        return acc + (t ? t.cost : 0);
+      }, 0);
+      const infraTotal = Math.round(infraRaw * b.costMult * elevObj.workMult);
+      document.getElementById('infraTotalBadge').textContent = formatBRL(infraTotal);
+
+      // 2. Custo dos Cômodos
+      const roomsTotal = state.rooms.reduce((acc, r) => acc + calcRoomCost(r), 0);
+
+      // 3. Reforma + Reserva
+      const rehabBase = infraTotal + roomsTotal;
+      const contingencyVal = Math.round(rehabBase * (state.contingencyPct / 100));
+      const rehabWithContingency = rehabBase + contingencyVal;
+
+      // 4. Custos Aquisição + Manutenção + Venda + Margem
+      const acquisitionCosts = Math.round(state.purchasePrice * (state.acquisitionTaxPct / 100)) + state.holdingCosts;
+      const baseCapital = state.purchasePrice + rehabWithContingency + acquisitionCosts;
+      const profitVal = Math.round(baseCapital * (state.targetMarginPct / 100));
+
+      const brokerRate = Math.min(state.brokerFeePct / 100, 0.30);
+      const finalSalePrice = Math.round((baseCapital + profitVal) / (1 - brokerRate));
+      const brokerVal = Math.round(finalSalePrice * brokerRate);
+      const totalCostInvested = baseCapital + brokerVal;
+
+      // 5. Comparação R$/m² com similares prontos
+      const finalPerM2 = Math.round(finalSalePrice / state.areaM2);
+      const diffPct = ((finalPerM2 - refAvgM2) / refAvgM2) * 100;
+
+      // Oferta Máxima (MAO) para vender na média de similares mantendo a margem
+      const targetVgvAtAvg = refAvgM2 * state.areaM2;
+      const netAfterBroker = targetVgvAtAvg * (1 - brokerRate);
+      const maxBaseCapital = netAfterBroker / (1 + (state.targetMarginPct / 100));
+      const mao = Math.max(0, Math.round((maxBaseCapital - rehabWithContingency - state.holdingCosts) / (1 + (state.acquisitionTaxPct / 100))));
+
+      // Atualizar UI Resumo Financeiro
+      document.getElementById('sumPurchase').textContent = formatBRL(state.purchasePrice);
+      document.getElementById('sumRehabBase').textContent = formatBRL(rehabBase);
+      document.getElementById('sumContPct').textContent = state.contingencyPct;
+      document.getElementById('sumContingency').textContent = formatBRL(contingencyVal);
+      document.getElementById('sumAcquisition').textContent = formatBRL(acquisitionCosts);
+      document.getElementById('sumBrokerPct').textContent = state.brokerFeePct;
+      document.getElementById('sumBroker').textContent = formatBRL(brokerVal);
+      document.getElementById('sumTotalCost').textContent = formatBRL(totalCostInvested);
+      document.getElementById('sumMarginPct').textContent = state.targetMarginPct;
+      document.getElementById('sumProfit').textContent = formatBRL(profitVal);
+      document.getElementById('sumFinalPrice').textContent = formatBRL(finalSalePrice);
+
+      // Atualizar Semáforo de Mercado
+      const card = document.getElementById('marketVerdictCard');
+      const badge = document.getElementById('verdictBadge');
+      const title = document.getElementById('verdictTitle');
+      const desc = document.getElementById('verdictDescription');
+      const bar = document.getElementById('marketBarFill');
+      const footerStatus = document.getElementById('footerStatus');
+
+      document.getElementById('finalPricePerM2').textContent = `${formatBRL(finalPerM2)}/m²`;
+      document.getElementById('compNeighborhoodName').textContent = b.name;
+      document.getElementById('marketRangeText').textContent = `${formatBRL(refMinM2)} – ${formatBRL(refMaxM2)}/m² (Méd: ${formatBRL(refAvgM2)})`;
+      document.getElementById('maxAllowableOffer').textContent = formatBRL(mao);
+
+      const ratio = Math.min(100, Math.max(8, ((finalPerM2 - (refMinM2 * 0.85)) / ((refMaxM2 * 1.15) - (refMinM2 * 0.85))) * 100));
+      bar.style.width = `${ratio}%`;
+
+      if (finalPerM2 <= refAvgM2) {
+        card.className = 'rounded-2xl p-4 shadow-md border-2 bg-emerald-50 border-emerald-500 text-emerald-950 space-y-3';
+        badge.className = 'inline-block text-xs font-extrabold px-2.5 py-1 rounded-full uppercase bg-emerald-600 text-white';
+        badge.textContent = '🟢 Compatível • Compra Forte';
+        title.textContent = `${Math.abs(diffPct).toFixed(1)}% abaixo da média dos similares prontos`;
+        desc.textContent = `Excelente margem de segurança! Seu preço final de ${formatBRL(finalSalePrice)} entra competitivo frente a apartamentos com perfil similar em ${b.name}, favorecendo venda rápida.`;
+        bar.className = 'h-full transition-all duration-300 rounded-full bg-emerald-500';
+        footerStatus.className = 'text-xs font-extrabold px-2 py-0.5 rounded bg-emerald-500 text-slate-950';
+        footerStatus.textContent = '🟢 Viável';
+      } else if (finalPerM2 <= refMaxM2) {
+        card.className = 'rounded-2xl p-4 shadow-md border-2 bg-amber-50 border-amber-500 text-amber-950 space-y-3';
+        badge.className = 'inline-block text-xs font-extrabold px-2.5 py-1 rounded-full uppercase bg-amber-500 text-slate-950';
+        badge.textContent = '🟡 Atenção • No Limite do Teto';
+        title.textContent = `${diffPct.toFixed(1)}% acima da média (dentro do teto)`;
+        desc.textContent = `O valor final fica acima da média de similares em ${b.name}, mas ainda dentro do teto máximo. Só feche se a planta/posição solar se destacar ou negocie a compra para até ${formatBRL(mao)}.`;
+        bar.className = 'h-full transition-all duration-300 rounded-full bg-amber-500';
+        footerStatus.className = 'text-xs font-extrabold px-2 py-0.5 rounded bg-amber-400 text-slate-950';
+        footerStatus.textContent = '🟡 Negociar';
+      } else {
+        const discountNeeded = Math.max(0, state.purchasePrice - mao);
+        card.className = 'rounded-2xl p-4 shadow-md border-2 bg-red-50 border-red-500 text-red-950 space-y-3';
+        badge.className = 'inline-block text-xs font-extrabold px-2.5 py-1 rounded-full uppercase bg-red-600 text-white';
+        badge.textContent = '🔴 Incompatível • Teto Estourado';
+        title.textContent = `${diffPct.toFixed(1)}% acima dos similares prontos`;
+        desc.textContent = `Risco alto de encalhe: imóveis com esse perfil de vaga/elevador em ${b.name} dificilmente vendem a ${formatBRL(finalPerM2)}/m². Para garantir ${state.targetMarginPct}% de margem, derrube a compra em pelo menos ${formatBRL(discountNeeded)} (pagar no máximo ${formatBRL(mao)}).`;
+        bar.className = 'h-full transition-all duration-300 rounded-full bg-red-600';
+        footerStatus.className = 'text-xs font-extrabold px-2 py-0.5 rounded bg-red-500 text-white';
+        footerStatus.textContent = '🔴 Caro';
+      }
+
+      document.getElementById('footerRehabTotal').textContent = formatBRL(rehabWithContingency);
+      document.getElementById('footerFinalPrice').textContent = formatBRL(finalSalePrice);
+
+      saveCurrentState();
+    }
+
+    // ==================== NAVEGAÇÃO & PERSISTÊNCIA LOCAL ====================
+    function switchTab(tabName) {
+      ['imovel', 'comodos', 'viabilidade'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabName);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tabName) {
+          btn.className = 'tab-btn py-2 text-xs font-bold rounded-lg bg-white text-slate-900 shadow';
+        } else {
+          btn.className = 'tab-btn py-2 text-xs font-bold rounded-lg text-slate-300';
+        }
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function saveCurrentState() {
+      localStorage.setItem('poa_flip_current_draft_v3', JSON.stringify(state));
+    }
+
+    function getSavedList() {
+      try {
+        return JSON.parse(localStorage.getItem('poa_flip_saved_list') || '[]');
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function updateSavedCount() {
+      document.getElementById('savedCount').textContent = getSavedList().length;
+    }
+
+    function saveEvaluationToHistory() {
+      const list = getSavedList();
+      const b = POA_NEIGHBORHOODS.find(x => x.id === state.neighborhoodId) || POA_NEIGHBORHOODS[0];
+      const record = {
+        ...JSON.parse(JSON.stringify(state)),
+        savedAt: new Date().toLocaleDateString('pt-BR'),
+        neighborhoodName: b.name,
+        finalPriceText: document.getElementById('sumFinalPrice').textContent,
+        statusText: document.getElementById('footerStatus').textContent
+      };
+
+      const existingIdx = list.findIndex(item => item.id === record.id);
+      if (existingIdx >= 0) {
+        list[existingIdx] = record;
+      } else {
+        list.unshift(record);
+      }
+
+      localStorage.setItem('poa_flip_saved_list', JSON.stringify(list));
+      updateSavedCount();
+      alert('✅ Avaliação salva!');
+    }
+
+    function newEvaluation() {
+      if (!confirm('Iniciar uma nova avaliação limpa?')) return;
+      state = {
+        id: Date.now(),
+        title: '',
+        neighborhoodId: 'cidade_baixa',
+        areaM2: 60,
+        parkingMult: 0.96,
+        elevatorType: 'sem_elev_alto',
+        finishMult: 1.0,
+        contingencyPct: 15,
+        infraSelected: ['quadro_eletrico', 'cacambas'],
+        rooms: [],
+        purchasePrice: 165000,
+        targetMarginPct: 25,
+        acquisitionTaxPct: 4.5,
+        brokerFeePct: 6.0,
+        holdingCosts: 3000
+      };
+      syncInputsFromState();
+      renderInfraChecklist();
+      renderRooms();
+      recalculateAll();
+      switchTab('imovel');
+    }
+
+    function openSavedModal() {
+      const modal = document.getElementById('savedModal');
+      const container = document.getElementById('savedList');
+      const list = getSavedList();
+
+      if (list.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">Nenhuma avaliação salva ainda.</p>`;
+      } else {
+        container.innerHTML = list.map(item => `
+          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+            <div onclick="loadSavedEvaluation(${item.id})" class="cursor-pointer flex-1">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-slate-900">${item.title || 'Imóvel sem título'}</span>
+                <span class="text-[11px] font-bold">${item.statusText}</span>
+              </div>
+              <p class="text-[11px] text-slate-600">${item.neighborhoodName} • ${item.areaM2}m² • Final: <strong>${item.finalPriceText}</strong></p>
+              <span class="text-[10px] text-slate-400">Salvo em ${item.savedAt}</span>
+            </div>
+            <button onclick="deleteSavedEvaluation(${item.id})" class="text-red-500 text-xs font-bold px-2 py-1">Excluir</button>
+          </div>
+        `).join('');
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeSavedModal() {
+      document.getElementById('savedModal').classList.add('hidden');
+    }
+
+    function loadSavedEvaluation(id) {
+      const list = getSavedList();
+      const found = list.find(item => item.id === id);
+      if (!found) return;
+      state = JSON.parse(JSON.stringify(found));
+      syncInputsFromState();
+      renderInfraChecklist();
+      renderRooms();
+      recalculateAll();
+      closeSavedModal();
+      switchTab('viabilidade');
+    }
+
+    function deleteSavedEvaluation(id) {
+      const list = getSavedList().filter(item => item.id !== id);
+      localStorage.setItem('poa_flip_saved_list', JSON.stringify(list));
+      updateSavedCount();
+      openSavedModal();
+    }
+
+    function exportBackupJSON() {
+      const data = JSON.stringify(getSavedList());
+      navigator.clipboard.writeText(data).then(() => {
+        alert('📋 Backup copiado para a área de transferência!');
+      }).catch(() => {
+        prompt('Copie o texto abaixo:', data);
+      });
+    }
+
+    function importBackupJSON() {
+      const raw = prompt('Cole o JSON de backup das vistorias:');
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          localStorage.setItem('poa_flip_saved_list', JSON.stringify(parsed));
+          updateSavedCount();
+          openSavedModal();
+          alert('✅ Backup restaurado!');
+        }
+      } catch (e) {
+        alert('❌ JSON inválido.');
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
